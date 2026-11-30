@@ -225,7 +225,7 @@ class WeNetwork_Social_Api_Linkedin {
 
 	/**
 	 * Derniers posts publics de la Page, normalisés au même format que les médias Instagram.
-	 * Les posts sans visuel (texte seul) sont ignorés : le flux est une galerie d'images.
+	 * Les posts sans visuel (texte seul) remontent avec media_type "TEXT".
 	 *
 	 * @return array|WP_Error
 	 */
@@ -236,7 +236,7 @@ class WeNetwork_Social_Api_Linkedin {
 			array(
 				'q'      => 'author',
 				'author' => $organization_urn,
-				'count'  => min( 100, max( 1, $limit * 2 ) ), // marge pour les posts texte seul ignorés
+				'count'  => min( 100, max( 1, $limit + 6 ) ), // marge pour les brouillons et posts non publics écartés
 				'sortBy' => 'LAST_MODIFIED',
 			)
 		);
@@ -310,35 +310,27 @@ class WeNetwork_Social_Api_Linkedin {
 	}
 
 	private static function normalize_post( array $post, array $images, array $videos, array $social ) {
-		$content = $post['content'] ?? array();
-		$urns    = self::post_media_urns( $post );
-
-		if ( empty( $urns ) ) {
-			return null;
-		}
-
-		$first      = $urns[0];
-		$media_type = 'IMAGE';
+		$content    = $post['content'] ?? array();
+		$urns       = self::post_media_urns( $post );
+		$first      = $urns[0] ?? '';
+		$media_type = 'TEXT';
 		$media_url  = '';
 		$thumbnail  = '';
 
-		if ( 0 === strpos( $first, 'urn:li:video:' ) ) {
-			if ( empty( $videos[ $first ] ) ) {
-				return null;
-			}
+		if ( 0 === strpos( $first, 'urn:li:video:' ) && ! empty( $videos[ $first ]['thumbnail'] ) ) {
 			$media_type = 'VIDEO';
 			$media_url  = $videos[ $first ]['downloadUrl'] ?? '';
-			$thumbnail  = $videos[ $first ]['thumbnail'] ?? '';
-		} else {
-			if ( empty( $images[ $first ]['downloadUrl'] ) ) {
-				return null;
-			}
+			$thumbnail  = $videos[ $first ]['thumbnail'];
+		} elseif ( '' !== $first && ! empty( $images[ $first ]['downloadUrl'] ) ) {
 			$media_type = ! empty( $content['multiImage'] ) ? 'CAROUSEL_ALBUM' : 'IMAGE';
 			$media_url  = $images[ $first ]['downloadUrl'];
 			$thumbnail  = $media_url;
 		}
 
-		if ( '' === $thumbnail ) {
+		$caption = self::clean_commentary( (string) ( $post['commentary'] ?? '' ) );
+
+		// Ni visuel exploitable ni texte (ex. simple repartage) : rien à afficher.
+		if ( 'TEXT' === $media_type && '' === $caption ) {
 			return null;
 		}
 
@@ -355,7 +347,7 @@ class WeNetwork_Social_Api_Linkedin {
 		return array(
 			// Identifiant sûr pour un nom de fichier (le cache média s'en sert).
 			'id'             => 'li-' . preg_replace( '/[^A-Za-z0-9]+/', '-', $id ),
-			'caption'        => self::clean_commentary( (string) ( $post['commentary'] ?? '' ) ),
+			'caption'        => $caption,
 			'media_type'     => $media_type,
 			'media_url'      => $media_url,
 			'thumbnail'      => $thumbnail,

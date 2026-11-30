@@ -238,11 +238,22 @@ class WeNetwork_Social_Admin_Settings {
 						<option value="IMAGE"><?php esc_html_e( 'Photos', 'wenetwork-social' ); ?></option>
 						<option value="VIDEO"><?php esc_html_e( 'Vidéos / Reels', 'wenetwork-social' ); ?></option>
 						<option value="CAROUSEL_ALBUM"><?php esc_html_e( 'Carrousels', 'wenetwork-social' ); ?></option>
+						<?php if ( 'linkedin' === $network ) : ?>
+							<option value="TEXT"><?php esc_html_e( 'Texte seul', 'wenetwork-social' ); ?></option>
+						<?php endif; ?>
 					</select>
 				</div>
 				<div class="wenetwork-field">
 					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-count"><?php esc_html_e( 'Nombre de posts', 'wenetwork-social' ); ?></label>
 					<input type="number" id="<?php echo esc_attr( $field_id_prefix ); ?>-count" class="wenetwork-shortcode-input" data-attr="count" value="6" min="1" max="24">
+				</div>
+				<div class="wenetwork-field">
+					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-show_text"><?php esc_html_e( 'Texte du post sous l\'image', 'wenetwork-social' ); ?></label>
+					<select id="<?php echo esc_attr( $field_id_prefix ); ?>-show_text" class="wenetwork-shortcode-input" data-attr="show_text">
+						<option value="no"><?php esc_html_e( 'Non', 'wenetwork-social' ); ?></option>
+						<option value="excerpt" <?php selected( 'linkedin', $network ); ?>><?php esc_html_e( 'Extrait (3 lignes)', 'wenetwork-social' ); ?></option>
+						<option value="full"><?php esc_html_e( 'En entier', 'wenetwork-social' ); ?></option>
+					</select>
 				</div>
 			</div>
 

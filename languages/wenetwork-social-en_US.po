@@ -271,3 +271,15 @@ msgstr "LinkedIn account connected: choose the Page to display."
 
 msgid "Page LinkedIn enregistrée, les posts ont été mis à jour."
 msgstr "LinkedIn Page saved, posts have been updated."
+
+msgid "Texte seul"
+msgstr "Text only"
+
+msgid "Texte du post sous l'image"
+msgstr "Post text below the image"
+
+msgid "Extrait (3 lignes)"
+msgstr "Excerpt (3 lines)"
+
+msgid "En entier"
+msgstr "Full text"
