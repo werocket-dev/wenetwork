@@ -235,3 +235,39 @@ msgstr "Close"
 
 msgid "Voir sur Instagram"
 msgstr "View on Instagram"
+
+msgid "Voir sur LinkedIn"
+msgstr "View on LinkedIn"
+
+msgid "Non (renvoyer vers LinkedIn)"
+msgstr "No (link to LinkedIn)"
+
+msgid "Aucun compte LinkedIn connecté."
+msgstr "No LinkedIn account connected."
+
+msgid "Aucune Page LinkedIn sélectionnée."
+msgstr "No LinkedIn Page selected."
+
+msgid "Page LinkedIn à afficher"
+msgstr "LinkedIn Page to display"
+
+msgid "Choisir une Page…"
+msgstr "Choose a Page…"
+
+msgid "Enregistrer"
+msgstr "Save"
+
+msgid "Affiche le nom de la Page et son nombre d'abonnés, avec un lien direct vers la Page LinkedIn."
+msgstr "Shows the Page name and follower count, with a direct link to the LinkedIn Page."
+
+msgid "Couleur"
+msgstr "Color"
+
+msgid "Ce compte LinkedIn n'administre aucune Page entreprise."
+msgstr "This LinkedIn account does not administer any company Page."
+
+msgid "Compte LinkedIn connecté : choisissez la Page à afficher."
+msgstr "LinkedIn account connected: choose the Page to display."
+
+msgid "Page LinkedIn enregistrée, les posts ont été mis à jour."
+msgstr "LinkedIn Page saved, posts have been updated."
