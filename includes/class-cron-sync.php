@@ -68,7 +68,41 @@ class WeNetwork_Social_Cron_Sync {
 
 	public function refresh_tokens() {
 		$this->maybe_refresh_instagram();
-		// LinkedIn : à activer une fois le refresh token confirmé disponible côté LinkedIn.
+		$this->maybe_refresh_linkedin();
+	}
+
+	/**
+	 * LinkedIn ne délivre un refresh token qu'aux apps ayant l'accès standard. Sans lui,
+	 * on signale simplement à l'admin qu'il faudra se reconnecter avant l'expiration (60 jours).
+	 */
+	private function maybe_refresh_linkedin() {
+		$data = WeNetwork_Social_Token_Store::get( 'linkedin' );
+
+		if ( empty( $data['access_token'] ) ) {
+			return;
+		}
+
+		if ( ( $data['expires_at'] ?? 0 ) - time() > self::REFRESH_THRESHOLD ) {
+			return;
+		}
+
+		if ( empty( $data['refresh_token'] ) || ( $data['refresh_expires_at'] ?? 0 ) <= time() ) {
+			if ( ( $data['expires_at'] ?? 0 ) <= time() ) {
+				update_option( 'wenetwork_social_linkedin_needs_reconnect', 1, false );
+			}
+			return;
+		}
+
+		$result = WeNetwork_Social_Api_Linkedin::refresh_token( $data['refresh_token'] );
+
+		if ( is_wp_error( $result ) ) {
+			wenetwork_social_log( 'cron-refresh-linkedin', $result->get_error_message() );
+			update_option( 'wenetwork_social_linkedin_needs_reconnect', 1, false );
+			return;
+		}
+
+		WeNetwork_Social_Token_Store::set( 'linkedin', array_merge( $data, $result ) );
+		delete_option( 'wenetwork_social_linkedin_needs_reconnect' );
 	}
 
 	private function maybe_refresh_instagram() {
@@ -146,13 +180,53 @@ class WeNetwork_Social_Cron_Sync {
 		return true;
 	}
 
+	/**
+	 * @return true|WP_Error
+	 */
 	public function fetch_linkedin_media() {
 		$data = WeNetwork_Social_Token_Store::get( 'linkedin' );
 
 		if ( empty( $data['access_token'] ) ) {
-			return;
+			return new WP_Error( 'wenetwork_li_not_connected', __( 'Aucun compte LinkedIn connecté.', 'wenetwork-social' ) );
 		}
 
-		// TODO : brancher une fois WeNetwork_Social_Api_Linkedin::fetch_posts() implémenté.
+		if ( empty( $data['organization_urn'] ) ) {
+			return new WP_Error( 'wenetwork_li_no_page', __( 'Aucune Page LinkedIn sélectionnée.', 'wenetwork-social' ) );
+		}
+
+		$media = WeNetwork_Social_Api_Linkedin::fetch_posts( $data['access_token'], $data['organization_urn'] );
+
+		if ( is_wp_error( $media ) ) {
+			wenetwork_social_log( 'cron-fetch-linkedin', $media->get_error_message() );
+
+			if ( 'wenetwork_li_unauthorized' === $media->get_error_code() ) {
+				update_option( 'wenetwork_social_linkedin_needs_reconnect', 1, false );
+			}
+
+			return $media;
+		}
+
+		foreach ( $media as &$item ) {
+			$item['thumbnail'] = WeNetwork_Social_Media_Cache::cache_image( 'linkedin', $item['id'], $item['thumbnail'] );
+
+			// Pour une image, la version en grand est la même : on sert la copie locale
+			// plutôt que l'URL LinkedIn, qui expire.
+			if ( 'VIDEO' !== $item['media_type'] ) {
+				$item['media_url'] = $item['thumbnail'];
+			}
+		}
+		unset( $item );
+
+		WeNetwork_Social_Media_Cache::prune( 'linkedin', $media );
+
+		set_transient( 'wenetwork_social_media_linkedin', $media, self::MEDIA_TRANSIENT_TTL );
+
+		$profile = WeNetwork_Social_Api_Linkedin::fetch_profile( $data['access_token'], $data['organization_urn'] );
+
+		if ( ! is_wp_error( $profile ) ) {
+			set_transient( 'wenetwork_social_profile_linkedin', $profile, self::MEDIA_TRANSIENT_TTL );
+		}
+
+		return true;
 	}
 }

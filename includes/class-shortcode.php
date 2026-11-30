@@ -83,10 +83,14 @@ class WeNetwork_Social_Shortcode {
 				'layout'         => 'grid',
 				'autoplay'       => 'no',
 				'autoplay_speed' => 3,
+				'show_text'      => 'no',
 			),
 			$atts,
 			'wenetwork_social_feed'
 		);
+
+		// Texte du post sous le visuel : no (rien), excerpt (3 lignes), full (en entier).
+		$show_text = in_array( $atts['show_text'], array( 'no', 'excerpt', 'full' ), true ) ? $atts['show_text'] : 'no';
 
 		$network      = in_array( $atts['network'], array( 'instagram', 'linkedin' ), true ) ? $atts['network'] : 'instagram';
 		$filter       = sanitize_text_field( $atts['filter'] );
@@ -168,9 +172,18 @@ class WeNetwork_Social_Shortcode {
 			return $assets . '<p class="wenetwork-social-feed-empty">' . esc_html__( 'Aucun post à afficher.', 'wenetwork-social' ) . '</p>';
 		}
 
+		$item_opts = array(
+			'item_style'   => $item_style,
+			'object_fit'   => $object_fit,
+			'show_stats'   => $show_stats,
+			'use_lightbox' => $use_lightbox,
+			'network'      => $network,
+			'show_text'    => $show_text,
+		);
+
 		$items_html = '';
 		foreach ( $media as $item ) {
-			$items_html .= $this->render_item_html( $item, $item_style, $object_fit, $show_stats, $use_lightbox );
+			$items_html .= $this->render_item_html( $item, $item_opts );
 		}
 
 		if ( $is_carousel ) {
@@ -180,7 +193,7 @@ class WeNetwork_Social_Shortcode {
 				<div class="wenetwork-social-carousel-track" style="gap:<?php echo esc_attr( $gap ); ?>px;">
 					<?php
 					foreach ( $media as $item ) {
-						echo '<div class="wenetwork-social-carousel-slide">' . $this->render_item_html( $item, $item_style, $object_fit, $show_stats, $use_lightbox ) . '</div>';
+						echo '<div class="wenetwork-social-carousel-slide">' . $this->render_item_html( $item, $item_opts ) . '</div>';
 					}
 					?>
 				</div>
@@ -200,44 +213,67 @@ class WeNetwork_Social_Shortcode {
 		return $assets . ob_get_clean();
 	}
 
-	private function render_item_html( $item, $item_style, $object_fit, $show_stats, $use_lightbox ) {
-		$is_video = 'VIDEO' === ( $item['media_type'] ?? '' );
+	/**
+	 * Un post : la vignette cliquable (image, vidéo, ou carte de texte pour un post sans visuel),
+	 * suivie si demandé du texte du post.
+	 */
+	private function render_item_html( $item, array $opts ) {
+		$type      = $item['media_type'] ?? 'IMAGE';
+		$is_video  = 'VIDEO' === $type;
+		$is_text   = 'TEXT' === $type || '' === ( $item['thumbnail'] ?? '' );
+		$caption   = wp_strip_all_tags( $item['caption'] ?? '' );
+		$show_text = $opts['show_text'];
+
+		// Carte de texte affichée en entier : on libère la hauteur imposée par le format d'image.
+		$item_style = $opts['item_style'];
+		if ( $is_text && 'full' === $show_text ) {
+			$item_style .= 'aspect-ratio:auto;min-height:120px;';
+		}
 
 		ob_start();
 		?>
-		<a
-			href="<?php echo esc_url( $item['permalink'] ); ?>"
-			<?php echo $use_lightbox ? '' : 'target="_blank" rel="noopener"'; ?>
-			class="wenetwork-social-feed-item"
-			style="<?php echo esc_attr( $item_style ); ?>"
-			<?php if ( $use_lightbox ) : ?>
-				data-wenetwork-lightbox="1"
-				data-full="<?php echo esc_url( $item['media_url'] ?: $item['thumbnail'] ); ?>"
-				data-type="<?php echo esc_attr( $item['media_type'] ?? 'IMAGE' ); ?>"
-				data-caption="<?php echo esc_attr( wp_strip_all_tags( $item['caption'] ?? '' ) ); ?>"
-				data-permalink="<?php echo esc_url( $item['permalink'] ); ?>"
-				data-likes="<?php echo esc_attr( number_format_i18n( $item['like_count'] ?? 0 ) ); ?>"
-				data-comments="<?php echo esc_attr( number_format_i18n( $item['comments_count'] ?? 0 ) ); ?>"
+		<div class="wenetwork-social-card">
+			<a
+				href="<?php echo esc_url( $item['permalink'] ); ?>"
+				<?php echo $opts['use_lightbox'] ? '' : 'target="_blank" rel="noopener"'; ?>
+				class="wenetwork-social-feed-item<?php echo $is_text ? ' wenetwork-social-feed-item--text' : ''; ?>"
+				style="<?php echo esc_attr( $item_style ); ?>"
+				<?php if ( $opts['use_lightbox'] ) : ?>
+					data-wenetwork-lightbox="1"
+					data-full="<?php echo $is_text ? '' : esc_url( $item['media_url'] ?: $item['thumbnail'] ); ?>"
+					data-type="<?php echo esc_attr( $is_text ? 'TEXT' : $type ); ?>"
+					data-caption="<?php echo esc_attr( $caption ); ?>"
+					data-permalink="<?php echo esc_url( $item['permalink'] ); ?>"
+					data-network="<?php echo esc_attr( $opts['network'] ); ?>"
+					data-likes="<?php echo esc_attr( number_format_i18n( $item['like_count'] ?? 0 ) ); ?>"
+					data-comments="<?php echo esc_attr( number_format_i18n( $item['comments_count'] ?? 0 ) ); ?>"
+				<?php endif; ?>
+			>
+				<?php if ( $is_text ) : ?>
+					<span class="wenetwork-social-text-tile<?php echo 'full' === $show_text ? ' is-full' : ''; ?>"><?php echo esc_html( $caption ); ?></span>
+				<?php elseif ( $is_video ) : ?>
+					<video class="wenetwork-social-feed-video" poster="<?php echo esc_url( $item['thumbnail'] ); ?>" data-src="<?php echo esc_url( $item['media_url'] ); ?>" muted loop playsinline preload="none" style="width:100%;height:100%;object-fit:<?php echo esc_attr( $opts['object_fit'] ); ?>;"></video>
+				<?php else : ?>
+					<img src="<?php echo esc_url( $item['thumbnail'] ); ?>" alt="<?php echo esc_attr( $caption ); ?>" loading="lazy" style="width:100%;height:100%;object-fit:<?php echo esc_attr( $opts['object_fit'] ); ?>;">
+				<?php endif; ?>
+				<?php if ( $opts['show_stats'] ) : ?>
+					<span class="wenetwork-social-feed-stats">
+						<span>&#10084; <?php echo esc_html( number_format_i18n( $item['like_count'] ?? 0 ) ); ?></span>
+						<span>&#128172; <?php echo esc_html( number_format_i18n( $item['comments_count'] ?? 0 ) ); ?></span>
+					</span>
+				<?php endif; ?>
+			</a>
+			<?php if ( 'no' !== $show_text && ! $is_text && '' !== $caption ) : ?>
+				<p class="wenetwork-social-caption<?php echo 'excerpt' === $show_text ? ' is-excerpt' : ''; ?>"><?php echo esc_html( $caption ); ?></p>
 			<?php endif; ?>
-		>
-			<?php if ( $is_video ) : ?>
-				<video class="wenetwork-social-feed-video" poster="<?php echo esc_url( $item['thumbnail'] ); ?>" data-src="<?php echo esc_url( $item['media_url'] ); ?>" muted loop playsinline preload="none" style="width:100%;height:100%;object-fit:<?php echo esc_attr( $object_fit ); ?>;"></video>
-			<?php else : ?>
-				<img src="<?php echo esc_url( $item['thumbnail'] ); ?>" alt="<?php echo esc_attr( wp_strip_all_tags( $item['caption'] ?? '' ) ); ?>" loading="lazy" style="width:100%;height:100%;object-fit:<?php echo esc_attr( $object_fit ); ?>;">
-			<?php endif; ?>
-			<?php if ( $show_stats ) : ?>
-				<span class="wenetwork-social-feed-stats">
-					<span>&#10084; <?php echo esc_html( number_format_i18n( $item['like_count'] ?? 0 ) ); ?></span>
-					<span>&#128172; <?php echo esc_html( number_format_i18n( $item['comments_count'] ?? 0 ) ); ?></span>
-				</span>
-			<?php endif; ?>
-		</a>
+		</div>
 		<?php
 		return ob_get_clean();
 	}
 
 	private function render_follow_button_html( $atts ) {
-		$atts = shortcode_atts(
+		$raw_atts = is_array( $atts ) ? $atts : array();
+		$atts     = shortcode_atts(
 			array(
 				'network' => 'instagram',
 				'style'   => 'gradient',
@@ -256,19 +292,24 @@ class WeNetwork_Social_Shortcode {
 
 		$assets = $this->maybe_print_assets();
 
-		$url = 'instagram' === $network
-			? 'https://instagram.com/' . rawurlencode( $profile['username'] )
-			: '#';
+		$is_instagram = 'instagram' === $network;
 
-		$color      = sanitize_hex_color( $atts['color'] ) ?: '#E1306C';
-		$background = 'solid' === $atts['style']
+		$url = $is_instagram
+			? 'https://instagram.com/' . rawurlencode( $profile['username'] )
+			: ( $profile['url'] ?? '#' );
+
+		// LinkedIn : pas de dégradé de marque, couleur unie (bleu LinkedIn si l'attribut est absent).
+		$default_color = $is_instagram ? '#E1306C' : '#0A66C2';
+		$color         = sanitize_hex_color( $raw_atts['color'] ?? '' ) ?: $default_color;
+
+		$background = ( 'solid' === $atts['style'] || ! $is_instagram )
 			? $color
 			: 'linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)';
 
 		ob_start();
 		?>
 		<a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener" class="wenetwork-social-follow-button" style="background:<?php echo esc_attr( $background ); ?>;">
-			<span>@<?php echo esc_html( $profile['username'] ); ?></span>
+			<span><?php echo $is_instagram ? '@' : ''; ?><?php echo esc_html( $profile['username'] ); ?></span>
 			<span class="wenetwork-social-follow-count"><?php echo esc_html( number_format_i18n( $profile['followers_count'] ?? 0 ) ); ?> <?php esc_html_e( 'abonnés', 'wenetwork-social' ); ?></span>
 		</a>
 		<?php
@@ -357,6 +398,43 @@ class WeNetwork_Social_Shortcode {
 			.wenetwork-social-feed-item:hover .wenetwork-social-feed-stats {
 				opacity: 1;
 			}
+			.wenetwork-social-card {
+				display: flex;
+				flex-direction: column;
+				min-width: 0;
+			}
+			.wenetwork-social-feed-item--text {
+				background: #f3f2ef;
+				color: #1d2226;
+				text-decoration: none;
+			}
+			.wenetwork-social-text-tile {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 8;
+				overflow: hidden;
+				padding: 16px;
+				font-size: 15px;
+				line-height: 1.45;
+				white-space: pre-line;
+			}
+			.wenetwork-social-text-tile.is-full {
+				display: block;
+				-webkit-line-clamp: none;
+			}
+			.wenetwork-social-caption {
+				margin: 8px 0 0;
+				font-size: 14px;
+				line-height: 1.45;
+				white-space: pre-line;
+				overflow-wrap: anywhere;
+			}
+			.wenetwork-social-caption.is-excerpt {
+				display: -webkit-box;
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 3;
+				overflow: hidden;
+			}
 			.wenetwork-social-follow-button {
 				display: inline-flex;
 				align-items: center;
@@ -400,7 +478,16 @@ class WeNetwork_Social_Shortcode {
 			#wenetwork-lightbox .wenetwork-lightbox-caption {
 				color: #fff;
 				max-width: 600px;
-				text-align: center;
+				max-height: 20vh;
+				overflow-y: auto;
+				margin: 0;
+				text-align: left;
+				white-space: pre-line;
+				line-height: 1.5;
+			}
+			#wenetwork-lightbox.is-text .wenetwork-lightbox-caption {
+				max-height: 65vh;
+				font-size: 17px;
 			}
 			#wenetwork-lightbox .wenetwork-lightbox-meta {
 				color: #ddd;
@@ -426,7 +513,9 @@ class WeNetwork_Social_Shortcode {
 			#wenetwork-lightbox .wenetwork-lightbox-next { right: 20px; top: 50%; transform: translateY(-50%); }
 		</style>
 
-		<div id="wenetwork-lightbox">
+		<div id="wenetwork-lightbox"
+			data-label-instagram="<?php esc_attr_e( 'Voir sur Instagram', 'wenetwork-social' ); ?>"
+			data-label-linkedin="<?php esc_attr_e( 'Voir sur LinkedIn', 'wenetwork-social' ); ?>">
 			<button type="button" class="wenetwork-lightbox-close" aria-label="<?php esc_attr_e( 'Fermer', 'wenetwork-social' ); ?>">&times;</button>
 			<button type="button" class="wenetwork-lightbox-prev" aria-label="<?php esc_attr_e( 'Précédent', 'wenetwork-social' ); ?>">&#8249;</button>
 			<button type="button" class="wenetwork-lightbox-next" aria-label="<?php esc_attr_e( 'Suivant', 'wenetwork-social' ); ?>">&#8250;</button>
@@ -550,7 +639,10 @@ class WeNetwork_Social_Shortcode {
 				var item = items[ currentIndex ];
 
 				mediaEl.innerHTML = '';
-				if ( 'VIDEO' === item.type ) {
+				lightbox.classList.toggle( 'is-text', 'TEXT' === item.type || ! item.full );
+				if ( 'TEXT' === item.type || ! item.full ) {
+					// Post sans visuel : seul le texte s'affiche.
+				} else if ( 'VIDEO' === item.type ) {
 					var video = document.createElement( 'video' );
 					video.src = item.full;
 					video.controls = true;
@@ -566,6 +658,7 @@ class WeNetwork_Social_Shortcode {
 				likesEl.textContent     = '❤ ' + item.likes;
 				commentsEl.textContent  = '💬 ' + item.comments;
 				permalinkEl.href        = item.permalink;
+				permalinkEl.textContent = lightbox.getAttribute( 'data-label-' + item.network ) || permalinkEl.textContent;
 
 				lightbox.classList.add( 'is-open' );
 			}
@@ -589,6 +682,7 @@ class WeNetwork_Social_Shortcode {
 						type: el.getAttribute( 'data-type' ),
 						caption: el.getAttribute( 'data-caption' ),
 						permalink: el.getAttribute( 'data-permalink' ),
+						network: el.getAttribute( 'data-network' ),
 						likes: el.getAttribute( 'data-likes' ),
 						comments: el.getAttribute( 'data-comments' ),
 					};

@@ -66,9 +66,12 @@ class WeNetwork_Social_Admin_Settings {
 	}
 
 	private function render_network_panel( $network, $label ) {
-		$connected      = WeNetwork_Social_Token_Store::is_connected( $network );
-		$needs_reconnect = 'instagram' === $network && get_option( 'wenetwork_social_instagram_needs_reconnect' );
-		$account        = ( 'instagram' === $network && $connected ) ? $this->instagram_account_summary() : null;
+		$prefix          = 'instagram' === $network ? 'ig' : 'li';
+		$connected       = WeNetwork_Social_Token_Store::is_connected( $network );
+		$needs_reconnect = (bool) get_option( 'wenetwork_social_' . $network . '_needs_reconnect' );
+		$account         = $connected ? ( 'instagram' === $network ? $this->instagram_account_summary() : $this->linkedin_account_summary() ) : null;
+		$page_missing    = 'linkedin' === $network && $connected && null === $account;
+		$ready           = $connected && ! $needs_reconnect && ! $page_missing;
 		?>
 		<div class="card" style="max-width: 600px; padding: 20px;">
 			<p>
@@ -78,7 +81,7 @@ class WeNetwork_Social_Admin_Settings {
 				} elseif ( $connected ) {
 					echo '<span style="color:#1a7f37;">&#10003; ' . esc_html__( 'Compte connecté', 'wenetwork-social' ) . '</span>';
 					if ( $account ) {
-						echo '<br><strong>@' . esc_html( $account['username'] ) . '</strong>';
+						echo '<br><strong>' . ( 'instagram' === $network ? '@' : '' ) . esc_html( $account['username'] ) . '</strong>';
 						if ( '' !== $account['id'] ) {
 							echo ' &middot; ID : ' . esc_html( $account['id'] );
 						}
@@ -89,14 +92,18 @@ class WeNetwork_Social_Admin_Settings {
 				?>
 			</p>
 
+			<?php if ( 'linkedin' === $network && $connected && ! $needs_reconnect ) : ?>
+				<?php $this->render_linkedin_page_selector( $account ); ?>
+			<?php endif; ?>
+
 			<?php if ( $connected && ! $needs_reconnect ) : ?>
-				<?php if ( 'instagram' === $network ) : ?>
-					<a href="<?php echo esc_url( admin_url( 'admin-post.php?action=wenetwork_ig_sync_now' ) ); ?>" class="button" style="margin-right: 8px;">
+				<?php if ( $ready ) : ?>
+					<a href="<?php echo esc_url( admin_url( 'admin-post.php?action=wenetwork_' . $prefix . '_sync_now' ) ); ?>" class="button" style="margin-right: 8px;">
 						<?php esc_html_e( 'Forcer la synchronisation', 'wenetwork-social' ); ?>
 					</a>
 				<?php endif; ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline;">
-					<input type="hidden" name="action" value="wenetwork_<?php echo 'instagram' === $network ? 'ig' : 'li'; ?>_disconnect">
+					<input type="hidden" name="action" value="wenetwork_<?php echo esc_attr( $prefix ); ?>_disconnect">
 					<?php submit_button( __( 'Déconnecter', 'wenetwork-social' ), 'delete', 'submit', false ); ?>
 				</form>
 			<?php else : ?>
@@ -113,40 +120,82 @@ class WeNetwork_Social_Admin_Settings {
 			<?php endif; ?>
 		</div>
 
-		<?php if ( $connected && ! $needs_reconnect ) : ?>
+		<?php if ( $ready ) : ?>
 			<?php $this->render_shortcode_generator( $network ); ?>
-			<?php if ( 'instagram' === $network ) : ?>
-				<?php $this->render_follow_button_card(); ?>
-			<?php endif; ?>
+			<?php $this->render_follow_button_card( $network ); ?>
 		<?php endif; ?>
 		<?php
 	}
 
-	private function render_follow_button_card() {
-		$field_id_prefix = 'wenetwork-follow-instagram';
+	/**
+	 * Choix de la Page LinkedIn à afficher, parmi celles que l'utilisateur administre.
+	 * Masqué quand il n'y a qu'une Page et qu'elle est déjà sélectionnée.
+	 */
+	private function render_linkedin_page_selector( $account ) {
+		$pages    = get_option( WeNetwork_Social_OAuth_Router::LINKEDIN_PAGES_OPTION, array() );
+		$selected = $account['urn'] ?? '';
+
+		if ( empty( $pages ) || ( 1 === count( $pages ) && '' !== $selected ) ) {
+			return;
+		}
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin: 0 0 16px;">
+			<input type="hidden" name="action" value="wenetwork_li_select_page">
+			<?php wp_nonce_field( 'wenetwork_li_select_page' ); ?>
+			<label for="wenetwork-li-page"><strong><?php esc_html_e( 'Page LinkedIn à afficher', 'wenetwork-social' ); ?></strong></label><br>
+			<select id="wenetwork-li-page" name="organization_urn" style="min-width: 260px; margin: 6px 8px 0 0;">
+				<?php if ( '' === $selected ) : ?>
+					<option value=""><?php esc_html_e( 'Choisir une Page…', 'wenetwork-social' ); ?></option>
+				<?php endif; ?>
+				<?php foreach ( $pages as $page ) : ?>
+					<option value="<?php echo esc_attr( $page['urn'] ); ?>" <?php selected( $selected, $page['urn'] ); ?>><?php echo esc_html( $page['name'] ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<?php submit_button( __( 'Enregistrer', 'wenetwork-social' ), 'secondary', 'submit', false ); ?>
+		</form>
+		<?php
+	}
+
+	private function render_follow_button_card( $network ) {
+		$field_id_prefix = 'wenetwork-follow-' . $network;
+		$is_instagram    = 'instagram' === $network;
 		?>
 		<div class="card wenetwork-generator">
 			<h2><?php esc_html_e( 'Bouton "Suivez-nous"', 'wenetwork-social' ); ?></h2>
-			<p><?php esc_html_e( 'Affiche le nom du compte et son nombre d\'abonnés, avec un lien direct vers le profil Instagram.', 'wenetwork-social' ); ?></p>
+			<p>
+				<?php
+				echo $is_instagram
+					? esc_html__( 'Affiche le nom du compte et son nombre d\'abonnés, avec un lien direct vers le profil Instagram.', 'wenetwork-social' )
+					: esc_html__( 'Affiche le nom de la Page et son nombre d\'abonnés, avec un lien direct vers la Page LinkedIn.', 'wenetwork-social' );
+				?>
+			</p>
 
 			<div class="wenetwork-field-grid">
+				<?php if ( $is_instagram ) : ?>
+					<div class="wenetwork-field">
+						<label for="<?php echo esc_attr( $field_id_prefix ); ?>-style"><?php esc_html_e( 'Style', 'wenetwork-social' ); ?></label>
+						<select id="<?php echo esc_attr( $field_id_prefix ); ?>-style" class="wenetwork-shortcode-input" data-attr="style">
+							<option value="gradient"><?php esc_html_e( 'Dégradé Instagram', 'wenetwork-social' ); ?></option>
+							<option value="solid"><?php esc_html_e( 'Couleur unie', 'wenetwork-social' ); ?></option>
+						</select>
+					</div>
+				<?php endif; ?>
 				<div class="wenetwork-field">
-					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-style"><?php esc_html_e( 'Style', 'wenetwork-social' ); ?></label>
-					<select id="<?php echo esc_attr( $field_id_prefix ); ?>-style" class="wenetwork-shortcode-input" data-attr="style">
-						<option value="gradient"><?php esc_html_e( 'Dégradé Instagram', 'wenetwork-social' ); ?></option>
-						<option value="solid"><?php esc_html_e( 'Couleur unie', 'wenetwork-social' ); ?></option>
-					</select>
-				</div>
-				<div class="wenetwork-field">
-					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-color"><?php esc_html_e( 'Couleur (si "Couleur unie")', 'wenetwork-social' ); ?></label>
-					<input type="color" id="<?php echo esc_attr( $field_id_prefix ); ?>-color" class="wenetwork-shortcode-input" data-attr="color" value="#E1306C">
+					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-color">
+						<?php
+						echo $is_instagram
+							? esc_html__( 'Couleur (si "Couleur unie")', 'wenetwork-social' )
+							: esc_html__( 'Couleur', 'wenetwork-social' );
+						?>
+					</label>
+					<input type="color" id="<?php echo esc_attr( $field_id_prefix ); ?>-color" class="wenetwork-shortcode-input" data-attr="color" value="<?php echo $is_instagram ? '#E1306C' : '#0A66C2'; ?>">
 				</div>
 			</div>
 
 			<div class="wenetwork-output-row">
 				<label for="<?php echo esc_attr( $field_id_prefix ); ?>-output"><strong><?php esc_html_e( 'Code à copier :', 'wenetwork-social' ); ?></strong></label>
 				<p>
-					<input type="text" readonly id="<?php echo esc_attr( $field_id_prefix ); ?>-output" class="widefat" data-network="instagram" data-shortcode="wenetwork_social_follow" onclick="this.select();">
+					<input type="text" readonly id="<?php echo esc_attr( $field_id_prefix ); ?>-output" class="widefat" data-network="<?php echo esc_attr( $network ); ?>" data-shortcode="wenetwork_social_follow" onclick="this.select();">
 				</p>
 
 				<button type="button" class="button button-secondary wenetwork-copy-shortcode" data-target="<?php echo esc_attr( $field_id_prefix ); ?>-output">
@@ -189,11 +238,22 @@ class WeNetwork_Social_Admin_Settings {
 						<option value="IMAGE"><?php esc_html_e( 'Photos', 'wenetwork-social' ); ?></option>
 						<option value="VIDEO"><?php esc_html_e( 'Vidéos / Reels', 'wenetwork-social' ); ?></option>
 						<option value="CAROUSEL_ALBUM"><?php esc_html_e( 'Carrousels', 'wenetwork-social' ); ?></option>
+						<?php if ( 'linkedin' === $network ) : ?>
+							<option value="TEXT"><?php esc_html_e( 'Texte seul', 'wenetwork-social' ); ?></option>
+						<?php endif; ?>
 					</select>
 				</div>
 				<div class="wenetwork-field">
 					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-count"><?php esc_html_e( 'Nombre de posts', 'wenetwork-social' ); ?></label>
 					<input type="number" id="<?php echo esc_attr( $field_id_prefix ); ?>-count" class="wenetwork-shortcode-input" data-attr="count" value="6" min="1" max="24">
+				</div>
+				<div class="wenetwork-field">
+					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-show_text"><?php esc_html_e( 'Texte du post sous l\'image', 'wenetwork-social' ); ?></label>
+					<select id="<?php echo esc_attr( $field_id_prefix ); ?>-show_text" class="wenetwork-shortcode-input" data-attr="show_text">
+						<option value="no"><?php esc_html_e( 'Non', 'wenetwork-social' ); ?></option>
+						<option value="excerpt" <?php selected( 'linkedin', $network ); ?>><?php esc_html_e( 'Extrait (3 lignes)', 'wenetwork-social' ); ?></option>
+						<option value="full"><?php esc_html_e( 'En entier', 'wenetwork-social' ); ?></option>
+					</select>
 				</div>
 			</div>
 
@@ -242,7 +302,13 @@ class WeNetwork_Social_Admin_Settings {
 					<label for="<?php echo esc_attr( $field_id_prefix ); ?>-lightbox"><?php esc_html_e( 'Ouvrir en grand au clic (sans quitter le site)', 'wenetwork-social' ); ?></label>
 					<select id="<?php echo esc_attr( $field_id_prefix ); ?>-lightbox" class="wenetwork-shortcode-input" data-attr="lightbox">
 						<option value="yes"><?php esc_html_e( 'Oui', 'wenetwork-social' ); ?></option>
-						<option value="no"><?php esc_html_e( 'Non (renvoyer vers Instagram)', 'wenetwork-social' ); ?></option>
+						<option value="no">
+							<?php
+							echo 'instagram' === $network
+								? esc_html__( 'Non (renvoyer vers Instagram)', 'wenetwork-social' )
+								: esc_html__( 'Non (renvoyer vers LinkedIn)', 'wenetwork-social' );
+							?>
+						</option>
 					</select>
 				</div>
 			</div>
@@ -365,6 +431,25 @@ class WeNetwork_Social_Admin_Settings {
 		);
 	}
 
+	/**
+	 * @return array{username:string,id:string,urn:string}|null Null tant qu'aucune Page n'est choisie.
+	 */
+	private function linkedin_account_summary() {
+		$data = WeNetwork_Social_Token_Store::get( 'linkedin' );
+
+		if ( empty( $data['organization_urn'] ) ) {
+			return null;
+		}
+
+		$urn = (string) $data['organization_urn'];
+
+		return array(
+			'username' => (string) ( $data['organization_name'] ?? $urn ),
+			'id'       => (string) substr( $urn, (int) strrpos( $urn, ':' ) + 1 ),
+			'urn'      => $urn,
+		);
+	}
+
 	private function render_notice() {
 		if ( empty( $_GET['wenetwork_notice'] ) ) {
 			return;
@@ -377,6 +462,9 @@ class WeNetwork_Social_Admin_Settings {
 			'li_connected'    => array( 'notice-success', __( 'Compte LinkedIn connecté avec succès.', 'wenetwork-social' ) ),
 			'li_disconnected' => array( 'notice-success', __( 'Compte LinkedIn déconnecté.', 'wenetwork-social' ) ),
 			'li_failed'       => array( 'notice-error', __( 'Connexion LinkedIn impossible, merci de réessayer.', 'wenetwork-social' ) ),
+			'li_no_pages'     => array( 'notice-error', __( 'Ce compte LinkedIn n\'a aucun rôle sur une Page entreprise. Ajoutez-le comme administrateur de la Page sur LinkedIn.', 'wenetwork-social' ) ),
+			'li_choose_page'  => array( 'notice-warning', __( 'Compte LinkedIn connecté : choisissez la Page à afficher.', 'wenetwork-social' ) ),
+			'li_page_selected' => array( 'notice-success', __( 'Page LinkedIn enregistrée, les posts ont été mis à jour.', 'wenetwork-social' ) ),
 			'sync_ok'         => array( 'notice-success', __( 'Synchronisation réussie, les posts ont été mis à jour.', 'wenetwork-social' ) ),
 			'sync_error'      => array( 'notice-error', __( 'La synchronisation a échoué.', 'wenetwork-social' ) ),
 			'oauth_invalid'   => array( 'notice-error', __( 'Requête OAuth invalide ou expirée, merci de réessayer.', 'wenetwork-social' ) ),

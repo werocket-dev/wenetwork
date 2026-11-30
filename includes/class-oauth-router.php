@@ -13,6 +13,7 @@ class WeNetwork_Social_OAuth_Router {
 	const STATE_TRANSIENT_PREFIX  = 'wenetwork_social_state_';
 	const NOTICE_DETAIL_TRANSIENT = 'wenetwork_social_notice_detail_';
 	const QUERY_VAR               = 'wenetwork_social_callback';
+	const LINKEDIN_PAGES_OPTION   = 'wenetwork_social_linkedin_pages';
 
 	private static $instance = null;
 
@@ -32,6 +33,8 @@ class WeNetwork_Social_OAuth_Router {
 
 		add_action( 'admin_post_wenetwork_li_connect', array( $this, 'handle_linkedin_connect' ) );
 		add_action( 'admin_post_wenetwork_li_disconnect', array( $this, 'handle_linkedin_disconnect' ) );
+		add_action( 'admin_post_wenetwork_li_select_page', array( $this, 'handle_linkedin_select_page' ) );
+		add_action( 'admin_post_wenetwork_li_sync_now', array( $this, 'handle_linkedin_sync_now' ) );
 
 		add_action( 'admin_post_wenetwork_ig_sync_now', array( $this, 'handle_instagram_sync_now' ) );
 
@@ -187,16 +190,107 @@ class WeNetwork_Social_OAuth_Router {
 			$this->redirect_with_notice( $redirect_back, 'li_failed' );
 		}
 
+		$organizations = WeNetwork_Social_Api_Linkedin::fetch_administered_organizations( $result['access_token'] );
+
+		if ( is_wp_error( $organizations ) ) {
+			wenetwork_social_log( 'oauth-linkedin-pages', $organizations->get_error_message() );
+			$this->redirect_with_notice( $redirect_back, 'li_failed', $organizations->get_error_message() );
+		}
+
+		if ( empty( $organizations ) ) {
+			$this->redirect_with_notice( $redirect_back, 'li_no_pages' );
+		}
+
+		// Reconnexion sur la même Page : on la garde. Une seule Page administrée : sélection automatique.
+		$previous = WeNetwork_Social_Token_Store::get( 'linkedin' );
+		$selected = null;
+
+		foreach ( $organizations as $organization ) {
+			if ( ( $previous['organization_urn'] ?? '' ) === $organization['urn'] ) {
+				$selected = $organization;
+			}
+		}
+
+		if ( null === $selected && 1 === count( $organizations ) ) {
+			$selected = $organizations[0];
+		}
+
+		if ( null !== $selected ) {
+			$result['organization_urn']  = $selected['urn'];
+			$result['organization_name'] = $selected['name'];
+		}
+
 		WeNetwork_Social_Token_Store::set( 'linkedin', $result );
+		update_option( self::LINKEDIN_PAGES_OPTION, $organizations, false );
+		delete_option( 'wenetwork_social_linkedin_needs_reconnect' );
+
+		if ( null === $selected ) {
+			$this->redirect_with_notice( $redirect_back, 'li_choose_page' );
+		}
+
+		do_action( 'wenetwork_social_sync_linkedin' );
 
 		$this->redirect_with_notice( $redirect_back, 'li_connected' );
 	}
 
+	public function handle_linkedin_select_page() {
+		$this->require_capability();
+		check_admin_referer( 'wenetwork_li_select_page' );
+
+		$urn           = isset( $_POST['organization_urn'] ) ? sanitize_text_field( wp_unslash( $_POST['organization_urn'] ) ) : '';
+		$organizations = get_option( self::LINKEDIN_PAGES_OPTION, array() );
+		$data          = WeNetwork_Social_Token_Store::get( 'linkedin' );
+
+		foreach ( (array) $organizations as $organization ) {
+			if ( $organization['urn'] === $urn && ! empty( $data['access_token'] ) ) {
+				// Changement de Page : l'ancien flux et ses images ne doivent plus s'afficher.
+				if ( ( $data['organization_urn'] ?? '' ) !== $urn ) {
+					delete_transient( 'wenetwork_social_media_linkedin' );
+					delete_transient( 'wenetwork_social_profile_linkedin' );
+					WeNetwork_Social_Media_Cache::delete_network( 'linkedin' );
+				}
+
+				$data['organization_urn']  = $organization['urn'];
+				$data['organization_name'] = $organization['name'];
+				WeNetwork_Social_Token_Store::set( 'linkedin', $data );
+
+				$sync = WeNetwork_Social_Cron_Sync::instance()->fetch_linkedin_media();
+
+				if ( is_wp_error( $sync ) ) {
+					$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'sync_error', $sync->get_error_message() );
+				}
+
+				$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'li_page_selected' );
+			}
+		}
+
+		$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'oauth_invalid' );
+	}
+
+	public function handle_linkedin_sync_now() {
+		$this->require_capability();
+
+		$result = WeNetwork_Social_Cron_Sync::instance()->fetch_linkedin_media();
+
+		if ( is_wp_error( $result ) ) {
+			$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'sync_error', $result->get_error_message() );
+		}
+
+		$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'sync_ok' );
+	}
+
+	/**
+	 * Supprime tout ce qui vient de LinkedIn : jeton, liste des Pages, posts en cache et images locales.
+	 */
 	public function handle_linkedin_disconnect() {
 		$this->require_capability();
 
 		WeNetwork_Social_Token_Store::delete( 'linkedin' );
+		delete_option( self::LINKEDIN_PAGES_OPTION );
+		delete_option( 'wenetwork_social_linkedin_needs_reconnect' );
 		delete_transient( 'wenetwork_social_media_linkedin' );
+		delete_transient( 'wenetwork_social_profile_linkedin' );
+		WeNetwork_Social_Media_Cache::delete_network( 'linkedin' );
 
 		$this->redirect_with_notice( $this->settings_url( 'linkedin' ), 'li_disconnected' );
 	}
