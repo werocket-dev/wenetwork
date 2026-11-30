@@ -143,7 +143,8 @@ class WeNetwork_Social_Api_Linkedin {
 		$seen          = array();
 
 		foreach ( $body['elements'] ?? array() as $acl ) {
-			$urn = $acl['organization'] ?? ( $acl['organizationTarget'] ?? '' );
+			// "organization" dans l'API versionnée, "organizationalTarget" dans l'ancienne API v2.
+			$urn = $acl['organization'] ?? ( $acl['organizationalTarget'] ?? '' );
 			$id  = self::urn_id( $urn );
 
 			// Plusieurs rôles sur une même Page = plusieurs entrées : une seule suffit.
@@ -159,6 +160,15 @@ class WeNetwork_Social_Api_Linkedin {
 				'id'          => $id,
 				'name'        => is_wp_error( $details ) ? $id : $details['name'],
 				'vanity_name' => is_wp_error( $details ) ? '' : $details['vanity_name'],
+			);
+		}
+
+		// LinkedIn a renvoyé des rôles mais aucun n'a pu être lu : format inattendu, on remonte
+		// la réponse brute (URNs uniquement, aucune donnée sensible) pour pouvoir corriger.
+		if ( empty( $organizations ) && ! empty( $body['elements'] ) ) {
+			return new WP_Error(
+				'wenetwork_li_acl_format',
+				'Format de réponse LinkedIn inattendu : ' . substr( wp_json_encode( $body['elements'] ), 0, 400 )
 			);
 		}
 
