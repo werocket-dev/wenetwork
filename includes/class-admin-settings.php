@@ -451,7 +451,7 @@ class WeNetwork_Social_Admin_Settings {
 			'li_connected'    => array( 'notice-success', __( 'Compte LinkedIn connecté avec succès.', 'wenetwork-social' ) ),
 			'li_disconnected' => array( 'notice-success', __( 'Compte LinkedIn déconnecté.', 'wenetwork-social' ) ),
 			'li_failed'       => array( 'notice-error', __( 'Connexion LinkedIn impossible, merci de réessayer.', 'wenetwork-social' ) ),
-			'li_no_pages'     => array( 'notice-error', __( 'Ce compte LinkedIn n\'administre aucune Page entreprise.', 'wenetwork-social' ) ),
+			'li_no_pages'     => array( 'notice-error', __( 'Ce compte LinkedIn n\'a aucun rôle sur une Page entreprise. Ajoutez-le comme administrateur de la Page sur LinkedIn.', 'wenetwork-social' ) ),
 			'li_choose_page'  => array( 'notice-warning', __( 'Compte LinkedIn connecté : choisissez la Page à afficher.', 'wenetwork-social' ) ),
 			'li_page_selected' => array( 'notice-success', __( 'Page LinkedIn enregistrée, les posts ont été mis à jour.', 'wenetwork-social' ) ),
 			'sync_ok'         => array( 'notice-success', __( 'Synchronisation réussie, les posts ont été mis à jour.', 'wenetwork-social' ) ),

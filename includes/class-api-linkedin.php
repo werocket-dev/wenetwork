@@ -118,7 +118,9 @@ class WeNetwork_Social_Api_Linkedin {
 	/* ---------------------------------------------------------------- */
 
 	/**
-	 * Pages LinkedIn dont l'utilisateur connecté est administrateur.
+	 * Pages LinkedIn sur lesquelles l'utilisateur connecté a un rôle validé, quel qu'il soit
+	 * (super admin, content admin, analyst...) : une agence est rarement super admin des Pages
+	 * de ses clients. Si le rôle ne permet pas de lire les posts, la synchro le signalera.
 	 *
 	 * @return array|WP_Error Liste de {urn, id, name, vanity_name}.
 	 */
@@ -128,9 +130,8 @@ class WeNetwork_Social_Api_Linkedin {
 			'/organizationAcls',
 			array(
 				'q'     => 'roleAssignee',
-				'role'  => 'ADMINISTRATOR',
 				'state' => 'APPROVED',
-				'count' => 50,
+				'count' => 100,
 			)
 		);
 
@@ -139,14 +140,17 @@ class WeNetwork_Social_Api_Linkedin {
 		}
 
 		$organizations = array();
+		$seen          = array();
 
 		foreach ( $body['elements'] ?? array() as $acl ) {
 			$urn = $acl['organization'] ?? ( $acl['organizationTarget'] ?? '' );
 			$id  = self::urn_id( $urn );
 
-			if ( '' === $id ) {
+			// Plusieurs rôles sur une même Page = plusieurs entrées : une seule suffit.
+			if ( '' === $id || isset( $seen[ $id ] ) ) {
 				continue;
 			}
+			$seen[ $id ] = true;
 
 			$details = self::fetch_organization( $access_token, $id );
 

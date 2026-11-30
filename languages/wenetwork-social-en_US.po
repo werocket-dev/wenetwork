@@ -263,8 +263,8 @@ msgstr "Shows the Page name and follower count, with a direct link to the Linked
 msgid "Couleur"
 msgstr "Color"
 
-msgid "Ce compte LinkedIn n'administre aucune Page entreprise."
-msgstr "This LinkedIn account does not administer any company Page."
+msgid "Ce compte LinkedIn n'a aucun rôle sur une Page entreprise. Ajoutez-le comme administrateur de la Page sur LinkedIn."
+msgstr "This LinkedIn account has no role on any company Page. Add it as an admin of the Page on LinkedIn."
 
 msgid "Compte LinkedIn connecté : choisissez la Page à afficher."
 msgstr "LinkedIn account connected: choose the Page to display."
