@@ -3,6 +3,7 @@
  * Plugin Name: WeRocket Social
  * Description: Passerelle OAuth Instagram & LinkedIn pour afficher les posts des clients via un élément Breakdance.
  * Version: 1.0.6
+ * Requires at least: 6.6
  * Author: WeRocket
  * Text Domain: wenetwork-social
  */
@@ -32,6 +33,7 @@ require_once WENETWORK_SOCIAL_PATH . 'includes/class-api-instagram.php';
 require_once WENETWORK_SOCIAL_PATH . 'includes/class-api-linkedin.php';
 require_once WENETWORK_SOCIAL_PATH . 'includes/class-oauth-router.php';
 require_once WENETWORK_SOCIAL_PATH . 'includes/class-cron-sync.php';
+require_once WENETWORK_SOCIAL_PATH . 'includes/class-rest-api.php';
 require_once WENETWORK_SOCIAL_PATH . 'includes/class-admin-settings.php';
 require_once WENETWORK_SOCIAL_PATH . 'includes/class-shortcode.php';
 
@@ -85,6 +87,7 @@ function wenetwork_social_load_textdomain() {
 function wenetwork_social_init() {
 	WeNetwork_Social_OAuth_Router::instance();
 	WeNetwork_Social_Cron_Sync::instance();
+	WeNetwork_Social_Rest_Api::instance();
 	WeNetwork_Social_Admin_Settings::instance();
 	WeNetwork_Social_Shortcode::instance();
 }

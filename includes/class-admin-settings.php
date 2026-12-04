@@ -4,9 +4,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Page d'admin. L'onglet Instagram est une application React (src/admin, compilée dans build/)
+ * qui passe par l'API REST de class-rest-api.php. L'onglet LinkedIn garde son rendu PHP.
+ */
 class WeNetwork_Social_Admin_Settings {
 
+	const SCRIPT_HANDLE = 'wenetwork-social-admin';
+
 	private static $instance = null;
+
+	private $hook_suffix = '';
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -18,10 +26,11 @@ class WeNetwork_Social_Admin_Settings {
 
 	private function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}
 
 	public function register_menu() {
-		add_menu_page(
+		$this->hook_suffix = (string) add_menu_page(
 			__( 'WeRocket Social', 'wenetwork-social' ),
 			__( 'WeRocket Social', 'wenetwork-social' ),
 			'manage_options',
@@ -36,7 +45,7 @@ class WeNetwork_Social_Admin_Settings {
 			return;
 		}
 
-		$tab = isset( $_GET['tab'] ) && 'linkedin' === $_GET['tab'] ? 'linkedin' : 'instagram';
+		$tab = $this->current_tab();
 
 		$this->render_notice();
 		?>
@@ -56,13 +65,100 @@ class WeNetwork_Social_Admin_Settings {
 
 			<div style="margin-top: 20px;">
 				<?php if ( 'instagram' === $tab ) : ?>
-					<?php $this->render_network_panel( 'instagram', __( 'Instagram', 'wenetwork-social' ) ); ?>
+					<?php $this->render_instagram_app(); ?>
 				<?php else : ?>
 					<?php $this->render_network_panel( 'linkedin', __( 'LinkedIn', 'wenetwork-social' ) ); ?>
 				<?php endif; ?>
 			</div>
 		</div>
 		<?php
+	}
+
+	private function current_tab() {
+		return isset( $_GET['tab'] ) && 'linkedin' === $_GET['tab'] ? 'linkedin' : 'instagram'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Point de montage de l'application React de l'onglet Instagram.
+	 */
+	private function render_instagram_app() {
+		if ( ! file_exists( WENETWORK_SOCIAL_PATH . 'build/index.asset.php' ) ) {
+			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'L\'interface d\'administration n\'est pas compilée (dossier build/ manquant). Lancez « npm run build » ou installez le zip de la release.', 'wenetwork-social' ) . '</p></div>';
+			return;
+		}
+
+		echo '<div id="wenetwork-social-admin"></div>';
+	}
+
+	public function enqueue_assets( $hook_suffix ) {
+		if ( $hook_suffix !== $this->hook_suffix || 'instagram' !== $this->current_tab() ) {
+			return;
+		}
+
+		$asset_file = WENETWORK_SOCIAL_PATH . 'build/index.asset.php';
+
+		if ( ! file_exists( $asset_file ) ) {
+			return;
+		}
+
+		$asset = require $asset_file;
+
+		wp_enqueue_script( self::SCRIPT_HANDLE, WENETWORK_SOCIAL_URL . 'build/index.js', $asset['dependencies'], $asset['version'], true );
+
+		wp_enqueue_style( 'wp-components' );
+		wp_enqueue_style( self::SCRIPT_HANDLE, WENETWORK_SOCIAL_URL . 'build/style-index.css', array( 'wp-components' ), $asset['version'] );
+		wp_style_add_data( self::SCRIPT_HANDLE, 'rtl', 'replace' );
+
+		wp_add_inline_script(
+			self::SCRIPT_HANDLE,
+			'window.wenetworkSocialAdmin = ' . wp_json_encode( array( 'status' => WeNetwork_Social_Rest_Api::instagram_status() ) ) . ';',
+			'before'
+		);
+
+		$locale_data = $this->script_locale_data();
+
+		if ( null !== $locale_data ) {
+			wp_add_inline_script(
+				self::SCRIPT_HANDLE,
+				'wp.i18n.setLocaleData( ' . wp_json_encode( $locale_data ) . ', "wenetwork-social" );',
+				'before'
+			);
+		}
+	}
+
+	/**
+	 * Traductions des textes React, reprises du catalogue .mo déjà chargé par WordPress (même
+	 * fichier que le PHP) : pas besoin de générer de fichiers JSON séparés.
+	 *
+	 * @return array|null Données au format Jed attendu par wp.i18n.setLocaleData(), null en français.
+	 */
+	private function script_locale_data() {
+		// Accès direct, sans « ?? » : depuis WordPress 6.5, WP_Translations expose « entries » via
+		// __get() sans __isset(), et « ?? » renverrait toujours le tableau vide.
+		$translations = get_translations_for_domain( 'wenetwork-social' );
+		$entries      = (array) $translations->entries;
+
+		if ( empty( $entries ) ) {
+			return null;
+		}
+
+		$locale_data = array(
+			'' => array(
+				'domain' => 'wenetwork-social',
+				'lang'   => determine_locale(),
+			),
+		);
+
+		foreach ( $entries as $entry ) {
+			if ( empty( $entry->translations ) ) {
+				continue;
+			}
+
+			$key                 = $entry->context ? $entry->context . "\u{0004}" . $entry->singular : $entry->singular;
+			$locale_data[ $key ] = array_values( $entry->translations );
+		}
+
+		return $locale_data;
 	}
 
 	private function render_network_panel( $network, $label ) {

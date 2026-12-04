@@ -28,15 +28,13 @@ class WeNetwork_Social_OAuth_Router {
 	private function __construct() {
 		// Connect/disconnect sont déclenchés depuis l'admin WP : admin-post.php classique suffit,
 		// ces URLs ne sont jamais communiquées à Meta/LinkedIn.
+		// Synchro et déconnexion Instagram passent par l'API REST de l'admin React (class-rest-api.php).
 		add_action( 'admin_post_wenetwork_ig_connect', array( $this, 'handle_instagram_connect' ) );
-		add_action( 'admin_post_wenetwork_ig_disconnect', array( $this, 'handle_instagram_disconnect' ) );
 
 		add_action( 'admin_post_wenetwork_li_connect', array( $this, 'handle_linkedin_connect' ) );
 		add_action( 'admin_post_wenetwork_li_disconnect', array( $this, 'handle_linkedin_disconnect' ) );
 		add_action( 'admin_post_wenetwork_li_select_page', array( $this, 'handle_linkedin_select_page' ) );
 		add_action( 'admin_post_wenetwork_li_sync_now', array( $this, 'handle_linkedin_sync_now' ) );
-
-		add_action( 'admin_post_wenetwork_ig_sync_now', array( $this, 'handle_instagram_sync_now' ) );
 
 		// Les callbacks OAuth, eux, doivent être des chemins "propres" sans query string
 		// (voir class-api-instagram.php::redirect_uri() pour le pourquoi) -> rewrite rule dédiée.
@@ -119,6 +117,7 @@ class WeNetwork_Social_OAuth_Router {
 		}
 
 		WeNetwork_Social_Token_Store::set( 'instagram', $result );
+		delete_option( 'wenetwork_social_instagram_needs_reconnect' );
 
 		// Premier fetch immédiat pour ne pas laisser le client sans posts en attendant le cron.
 		do_action( 'wenetwork_social_sync_instagram' );
@@ -126,28 +125,16 @@ class WeNetwork_Social_OAuth_Router {
 		$this->redirect_with_notice( $redirect_back, 'ig_connected' );
 	}
 
-	public function handle_instagram_sync_now() {
-		$this->require_capability();
-
-		$result = WeNetwork_Social_Cron_Sync::instance()->fetch_instagram_media();
-
-		if ( is_wp_error( $result ) ) {
-			$this->redirect_with_notice( $this->settings_url( 'instagram' ), 'sync_error', $result->get_error_message() );
-		}
-
-		$this->redirect_with_notice( $this->settings_url( 'instagram' ), 'sync_ok' );
-	}
-
-	public function handle_instagram_disconnect() {
-		$this->require_capability();
-
+	/**
+	 * Supprime tout ce qui vient d'Instagram : jeton, posts en cache et images locales.
+	 */
+	public static function disconnect_instagram() {
 		WeNetwork_Social_Token_Store::delete( 'instagram' );
 		delete_transient( 'wenetwork_social_media_instagram' );
 		delete_transient( 'wenetwork_social_profile_instagram' );
 		delete_option( 'wenetwork_social_instagram_needs_reconnect' );
+		delete_option( WeNetwork_Social_Cron_Sync::LAST_SYNC_OPTION_PREFIX . 'instagram' );
 		WeNetwork_Social_Media_Cache::delete_network( 'instagram' );
-
-		$this->redirect_with_notice( $this->settings_url( 'instagram' ), 'ig_disconnected' );
 	}
 
 	/* ---------------------------------------------------------------- */
