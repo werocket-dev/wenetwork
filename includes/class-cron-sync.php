@@ -17,6 +17,9 @@ class WeNetwork_Social_Cron_Sync {
 	const MEDIA_TRANSIENT_TTL = 3 * HOUR_IN_SECONDS;
 	const REFRESH_THRESHOLD   = 7 * DAY_IN_SECONDS; // refresh si expiration < 7 jours
 
+	// Date de la dernière synchro réussie, affichée dans l'admin.
+	const LAST_SYNC_OPTION_PREFIX = 'wenetwork_social_last_sync_';
+
 	private static $instance = null;
 
 	public static function instance() {
@@ -165,6 +168,7 @@ class WeNetwork_Social_Cron_Sync {
 		WeNetwork_Social_Media_Cache::prune( 'instagram', $media );
 
 		set_transient( 'wenetwork_social_media_instagram', $media, self::MEDIA_TRANSIENT_TTL );
+		update_option( self::LAST_SYNC_OPTION_PREFIX . 'instagram', time(), false );
 
 		$profile = WeNetwork_Social_Api_Instagram::fetch_profile( $data['access_token'] );
 

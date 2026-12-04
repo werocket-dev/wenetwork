@@ -1,0 +1,7 @@
+# Exclus du zip généré par GitHub pour chaque release (celui que télécharge Plugin Update Checker) :
+# seules les sources de l'admin React et les fichiers npm, le dossier build/ compilé y reste.
+/src export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

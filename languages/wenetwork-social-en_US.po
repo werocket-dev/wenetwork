@@ -283,3 +283,59 @@ msgstr "Excerpt (3 lines)"
 
 msgid "En entier"
 msgstr "Full text"
+
+# Admin React de l'onglet Instagram (src/admin)
+
+msgid "Ordinateur"
+msgstr "Desktop"
+
+msgid "Tablette"
+msgstr "Tablet"
+
+msgid "Mobile"
+msgstr "Mobile"
+
+msgid "Aperçu"
+msgstr "Preview"
+
+msgid "Au clic, le visiteur est renvoyé vers Instagram."
+msgstr "On click, visitors are sent to Instagram."
+
+msgid "Règle l'affichage, vérifie le résultat dans l'aperçu, puis copie le code dans un élément « Shortcode » de Breakdance."
+msgstr "Adjust the display, check the result in the preview, then copy the code into a Breakdance \"Shortcode\" element."
+
+msgid "Non connecté"
+msgstr "Not connected"
+
+msgid "Connexion expirée"
+msgstr "Connection expired"
+
+#, php-format
+msgid "ID : %s"
+msgstr "ID: %s"
+
+#, php-format
+msgid "%s abonnés"
+msgstr "%s followers"
+
+#, php-format
+msgid "%1$s posts en cache, synchronisés le %2$s"
+msgstr "%1$s cached posts, synced on %2$s"
+
+msgid "La déconnexion a échoué."
+msgstr "Disconnection failed."
+
+msgid "Compte Instagram"
+msgstr "Instagram account"
+
+msgid "Déconnecter Instagram ?"
+msgstr "Disconnect Instagram?"
+
+msgid "Le jeton, les posts en cache et les images enregistrées seront supprimés. Les flux Instagram ne s'afficheront plus sur le site jusqu'à la prochaine connexion."
+msgstr "The token, cached posts and saved images will be deleted. Instagram feeds will no longer show on the site until you reconnect."
+
+msgid "Annuler"
+msgstr "Cancel"
+
+msgid "L'interface d'administration n'est pas compilée (dossier build/ manquant). Lancez « npm run build » ou installez le zip de la release."
+msgstr "The admin interface is not built (build/ folder missing). Run \"npm run build\" or install the release zip."
